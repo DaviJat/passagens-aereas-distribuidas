@@ -1,5 +1,7 @@
 # Venda Distribuída de Passagens Aéreas
 
+**Português** | [English](README.en.md)
+
 Sistema em que três companhias aéreas compartilham seus trechos. Cada companhia tem o próprio servidor, e o cliente pode comprar, de uma só vez, uma rota que combina empresas diferentes.
 
 Projeto da disciplina TEC 502 (MI - Concorrência e Conectividade), da Universidade Estadual de Feira de Santana (UEFS), desenvolvido em 2024 por Davi Jatobá Galdino e Gabriel Sena Barbosa.
