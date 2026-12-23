@@ -1,51 +1,43 @@
-# Distributed Airline Ticket Sales
+# Venda Distribuída de Passagens Aéreas
 
-**English** | [Português](README.pt-BR.md)
+Sistema em que três companhias aéreas compartilham seus trechos. Cada companhia tem o próprio servidor, e o cliente pode comprar, de uma só vez, uma rota que combina empresas diferentes.
 
-System in which three airlines share their flight legs. Each airline has its own server, and a client can buy, in a single purchase, a route that combines different airlines.
+Projeto da disciplina TEC 502 (MI - Concorrência e Conectividade), da Universidade Estadual de Feira de Santana (UEFS), desenvolvido em 2024 por Davi Jatobá Galdino e Gabriel Sena Barbosa.
 
-University project for the Concurrency and Connectivity course (TEC 502) at the State University of Feira de Santana (UEFS), Brazil, developed in 2024 by Davi Jatobá Galdino and Gabriel Sena Barbosa.
+## Funcionalidades
 
-## Features
+- Três servidores independentes, que se comunicam por uma API REST.
+- Busca das 10 menores rotas, reunindo os trechos de todos os servidores.
+- Compra de rotas com uma ou mais companhias. Se um trecho não puder ser reservado, as outras reservas são canceladas.
+- Bloqueio durante a compra, para que o limite de passagens seja respeitado em pedidos simultâneos.
+- Interface web para buscar e comprar rotas.
+- Testes de rotas mistas, falha de servidor e 150 compras no mesmo instante.
 
-- Three independent servers that communicate through a REST API.
-- Finds the 10 shortest routes, combining the legs from every server.
-- All-or-nothing purchases across airlines: if one leg cannot be reserved, the other reservations are canceled.
-- Locking during the purchase, so that simultaneous requests never sell more tickets than available.
-- Web interface to search and buy routes.
-- Tests for mixed routes, server failure and 150 simultaneous purchases.
+## Tecnologias
 
-## Tech stack
-
-Python, Flask, NetworkX, HTML, CSS, JavaScript and Docker.
-
-## How a purchase works
-
-1. Any server can receive the request. It groups the legs by airline.
-2. It asks each airline's server to reserve its legs. That server reads, checks and updates its tickets while holding a lock.
-3. If every reservation succeeds, the purchase is complete. If one is refused or a server is down, the previous reservations are canceled.
+Python, Flask, NetworkX, HTML, CSS, JavaScript e Docker.
 
 ## API
 
-| Method | Route | Description |
+| Método | Rota | O que faz |
 | --- | --- | --- |
-| `GET` | `/trechos?origem=&destino=` | List the routes between two cities |
-| `GET` | `/return_trechos` | Return this server's own legs |
-| `POST` | `/comprar` | Buy the legs of a route |
-| `POST` | `/reservar` | Reserve legs for another server |
-| `POST` | `/cancelar` | Cancel a reservation for another server |
-| `GET` | `/check_trecho_status` | Check whether a leg is available |
+| `GET` | `/trechos?origem=&destino=` | Lista as rotas entre duas cidades |
+| `GET` | `/return_trechos` | Retorna os trechos do próprio servidor |
+| `POST` | `/comprar` | Compra os trechos de uma rota |
+| `POST` | `/reservar` | Reserva trechos a pedido de outro servidor |
+| `POST` | `/cancelar` | Cancela uma reserva a pedido de outro servidor |
+| `GET` | `/check_trecho_status` | Informa se um trecho está disponível |
 
-## How to run
+## Como executar
 
-Run the commands from the project root, since the servers use paths relative to it.
+Execute os comandos na raiz do projeto, pois os servidores usam caminhos relativos a ela.
 
 ```bash
 pip install flask flask-cors requests networkx
 python create_trechos.py
 ```
 
-The second command recreates the legs with 100 tickets each. Then start each server in its own terminal:
+O segundo comando recria os trechos com 100 passagens cada. Depois, inicie cada servidor em um terminal:
 
 ```bash
 python project/server_a/app.py   # http://127.0.0.1:5000
@@ -53,32 +45,32 @@ python project/server_b/app.py   # http://127.0.0.1:5001
 python project/server_c/app.py   # http://127.0.0.1:5002
 ```
 
-To use the interface, open `project/client/index.html` in the browser.
+Para usar a interface, abra `project/client/index.html` no navegador.
 
-## Tests
+## Testes
 
-The tests start their own servers in a temporary folder. Ports 5000, 5001 and 5002 must be free.
+Os testes iniciam os próprios servidores em uma pasta temporária. As portas 5000, 5001 e 5002 precisam estar livres.
 
 ```bash
 python -m unittest teste_compra -v
 ```
 
-The `teste_exclusao_mutua.py` script simulates 500 clients and requires the three servers to be running. To repeat it with full stock, stop the servers, run `create_trechos.py` and start them again.
+O script `teste_exclusao_mutua.py` simula 500 clientes e exige que os três servidores já estejam em execução. Para repeti-lo com o estoque completo, encerre os servidores, execute `create_trechos.py` e inicie-os novamente.
 
-## Project structure
+## Estrutura
 
 ```text
 .
 ├── project/
-│   ├── client/                # Web interface
-│   ├── server_a/              # Airline A server
-│   ├── server_b/              # Airline B server
-│   └── server_c/              # Airline C server
-├── create_trechos.py          # Creates the initial legs
-├── print_rotas.py             # Shows the saved legs
-├── teste_compra.py            # Purchase tests
-├── teste_exclusao_mutua.py    # Simulation with 500 clients
-└── docs/                      # Project report
+│   ├── client/                # Interface web
+│   ├── server_a/              # Servidor da companhia A
+│   ├── server_b/              # Servidor da companhia B
+│   └── server_c/              # Servidor da companhia C
+├── create_trechos.py          # Cria os trechos iniciais
+├── print_rotas.py             # Mostra os trechos salvos
+├── teste_compra.py            # Testes da compra
+├── teste_exclusao_mutua.py    # Simulação com 500 clientes
+└── docs/                      # Relatório do projeto
 ```
 
-The [full report](docs/relatorio.md), in Portuguese, describes the methodology, the design decisions and the known limitations.
+O [relatório completo](docs/relatorio.md) descreve a metodologia, as decisões de projeto e os testes.
