@@ -1,6 +1,8 @@
 # Venda Distribuída de Passagens Aéreas
 
-Sistema em que três companhias aéreas compartilham seus trechos. Cada companhia tem o próprio servidor, e o cliente pode consultar rotas que combinam empresas diferentes.
+[English](README.md) | **Português**
+
+Sistema em que três companhias aéreas compartilham seus trechos. Cada companhia tem o próprio servidor, e o cliente pode comprar, de uma só vez, uma rota que combina empresas diferentes.
 
 Projeto da disciplina TEC 502 (MI - Concorrência e Conectividade), da Universidade Estadual de Feira de Santana (UEFS), desenvolvido em 2024 por Davi Jatobá Galdino e Gabriel Sena Barbosa.
 
@@ -8,12 +10,10 @@ Projeto da disciplina TEC 502 (MI - Concorrência e Conectividade), da Universid
 
 - Três servidores independentes, que se comunicam por uma API REST.
 - Busca das 10 menores rotas, reunindo os trechos de todos os servidores.
-- Compra de rotas de uma mesma companhia, encaminhada ao servidor responsável.
-- Bloqueio por trecho durante a compra.
+- Compra de rotas com uma ou mais companhias. Se um trecho não puder ser reservado, as outras reservas são canceladas.
+- Bloqueio durante a compra, para que o limite de passagens seja respeitado em pedidos simultâneos.
 - Interface web para buscar e comprar rotas.
-- Teste com 500 clientes simulados.
-
-A compra de rotas com mais de uma companhia não é concluída na versão final. O [relatório](docs/relatorio.md) descreve essa e outras limitações.
+- Testes de rotas mistas, falha de servidor e 150 compras no mesmo instante.
 
 ## Tecnologias
 
@@ -26,6 +26,8 @@ Python, Flask, NetworkX, HTML, CSS, JavaScript e Docker.
 | `GET` | `/trechos?origem=&destino=` | Lista as rotas entre duas cidades |
 | `GET` | `/return_trechos` | Retorna os trechos do próprio servidor |
 | `POST` | `/comprar` | Compra os trechos de uma rota |
+| `POST` | `/reservar` | Reserva trechos a pedido de outro servidor |
+| `POST` | `/cancelar` | Cancela uma reserva a pedido de outro servidor |
 | `GET` | `/check_trecho_status` | Informa se um trecho está disponível |
 
 ## Como executar
@@ -47,15 +49,15 @@ python project/server_c/app.py   # http://127.0.0.1:5002
 
 Para usar a interface, abra `project/client/index.html` no navegador.
 
-### Teste de concorrência
+## Testes
 
-Com os três servidores em execução:
+Os testes iniciam os próprios servidores em uma pasta temporária. As portas 5000, 5001 e 5002 precisam estar livres.
 
 ```bash
-python teste_exclusao_mutua.py
+python -m unittest teste_compra -v
 ```
 
-O teste mostra as compras concluídas, as recusadas e o total por trecho. Para repeti-lo com o estoque completo, encerre os servidores, execute `create_trechos.py` e inicie-os novamente.
+O script `teste_exclusao_mutua.py` simula 500 clientes e exige que os três servidores já estejam em execução. Para repeti-lo com o estoque completo, encerre os servidores, execute `create_trechos.py` e inicie-os novamente.
 
 ## Estrutura
 
@@ -68,7 +70,8 @@ O teste mostra as compras concluídas, as recusadas e o total por trecho. Para r
 │   └── server_c/              # Servidor da companhia C
 ├── create_trechos.py          # Cria os trechos iniciais
 ├── print_rotas.py             # Mostra os trechos salvos
-├── teste_exclusao_mutua.py    # Teste de concorrência
+├── teste_compra.py            # Testes da compra
+├── teste_exclusao_mutua.py    # Simulação com 500 clientes
 └── docs/                      # Relatório do projeto
 ```
 
