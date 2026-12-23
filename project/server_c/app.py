@@ -1,10 +1,9 @@
 import os
-import pickle
 import threading
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import requests
-from utils import create_routes, fetch_trechos_from_servers, load_trechos, create_graph
+from utils import create_routes, fetch_trechos_from_servers, load_trechos, save_trechos, create_graph
 
 # Inicialização do aplicativo Flask e configuração de CORS
 app = Flask(__name__)
@@ -12,7 +11,7 @@ CORS(app)
 
 # Configurações do servidor
 server_id = "c"  # Mude este valor para "a", "b", ou "c" conforme o servidor
-other_servers = {
+servers = {
     "a": "http://127.0.0.1:5000",
     "b": "http://127.0.0.1:5001",
     "c": "http://127.0.0.1:5002"
@@ -21,24 +20,49 @@ other_servers = {
 # Caminho do arquivo de dados
 filename = os.path.join("project", f"server_{server_id}", f"trechos_server_{server_id}.plk")
 
-# Variáveis globais para controle de Lamport, concorrência e locks
-clock = 0
-queue = []
-locks = {}  # Dicionário de locks para cada trecho
+# Garante que apenas uma requisição por vez leia e altere o arquivo de trechos
+trechos_lock = threading.Lock()
 
-def acquire_lock(trecho_id):
-    """Função para adquirir lock para um trecho específico."""
-    if trecho_id not in locks:
-        locks[trecho_id] = threading.Lock()  # Cria um lock para o trecho se não existir
-    return locks[trecho_id]
+def reservar_local(itens):
+    """Reserva uma passagem em cada trecho deste servidor. Reserva todos ou nenhum."""
+    with trechos_lock:
+        trechos = {t["id"]: t for t in load_trechos(filename)}
+        for item in itens:
+            trecho = trechos.get(item["id"])
+            if trecho is None or trecho["quantidade_passagens"] < 1:
+                return False
+            trecho["quantidade_passagens"] -= 1
+        save_trechos(filename, list(trechos.values()))
+    return True
+
+def cancelar_local(itens):
+    """Devolve as passagens reservadas neste servidor."""
+    with trechos_lock:
+        trechos = {t["id"]: t for t in load_trechos(filename)}
+        for item in itens:
+            if item["id"] in trechos:
+                trechos[item["id"]]["quantidade_passagens"] += 1
+        save_trechos(filename, list(trechos.values()))
+
+def reservar(servidor, itens):
+    """Reserva os trechos no servidor da companhia responsável."""
+    if servidor == server_id:
+        return reservar_local(itens)
+    response = requests.post(f"{servers[servidor]}/reservar", json={"trechos": itens}, timeout=5)
+    return response.status_code == 200
+
+def cancelar(servidor, itens):
+    """Cancela a reserva no servidor da companhia responsável."""
+    if servidor == server_id:
+        cancelar_local(itens)
+    else:
+        requests.post(f"{servers[servidor]}/cancelar", json={"trechos": itens}, timeout=5)
 
 @app.route('/trechos', methods=['GET'])
 def get_trechos():
     origem = request.args.get('origem', '')
     destino = request.args.get('destino', '')
-    all_servers = [f"http://127.0.0.1:500{port}" for port in range(3)]
-
-    all_trechos = fetch_trechos_from_servers(all_servers)
+    all_trechos = fetch_trechos_from_servers(servers.values())
     trechos_in_graph = create_graph(all_trechos)
     all_routes = create_routes(trechos_in_graph, origem, destino)
 
@@ -46,71 +70,64 @@ def get_trechos():
 
 @app.route('/return_trechos', methods=['GET'])
 def return_trechos():
-    trechos = load_trechos(filename)
+    with trechos_lock:
+        trechos = load_trechos(filename)
     return jsonify(trechos), 200
 
 @app.route('/comprar', methods=['POST'])
 def comprar():
+    """Compra uma rota completa, mesmo com trechos de companhias diferentes."""
     data = request.get_json()
     print(f"Recebido pedido de compra: {data}")
 
-    try:
-        for trecho in data["rota"]:
-            trecho_id = trecho["id"]
-            trecho_servidor = trecho["servidor"]
+    # Agrupa os trechos da rota por companhia
+    por_servidor = {}
+    for trecho in data.get("rota", []):
+        por_servidor.setdefault(trecho["servidor"], []).append({"id": trecho["id"]})
 
-            # Verifique se o trecho pertence ao servidor atual ou a outro
-            if trecho_servidor != server_id:
-                # Redirecione a requisição para o servidor proprietário do trecho
-                server_url = other_servers.get(trecho_servidor)
-                if server_url:
-                    print(f"Redirecionando a compra para o servidor {trecho_servidor.upper()}")
-                    response = requests.post(f"{server_url}/comprar", json=data)
-                    return response.content, response.status_code
-                else:
-                    return jsonify({"error": "Servidor proprietário não encontrado"}), 400
+    if not por_servidor or any(servidor not in servers for servidor in por_servidor):
+        return jsonify({"status": "error", "message": "Rota inválida"}), 400
 
-        # Adquire locks para cada trecho local (pertencente a este servidor)
-        acquired_locks = []
-        trechos = load_trechos(filename)
-        
-        for trecho in data["rota"]:
-            matching_trecho = next((t for t in trechos if t["id"] == trecho["id"] and t["servidor"] == trecho["servidor"]), None)
-            if not matching_trecho or matching_trecho["quantidade_passagens"] < 1:
-                raise ValueError("Trecho indisponível")
-            
-            trecho_lock = acquire_lock(trecho["id"])
-            trecho_lock.acquire()
-            acquired_locks.append(trecho_lock)
+    reservados = []
+    for servidor, itens in por_servidor.items():
+        try:
+            sucesso = reservar(servidor, itens)
+        except requests.exceptions.RequestException as e:
+            print(f"Erro de conexão com o servidor {servidor.upper()}: {e}")
+            sucesso = False
 
-        # Processa a compra enquanto os trechos estão bloqueados
-        for trecho in data["rota"]:
-            for t in trechos:
-                if t["id"] == trecho["id"] and t["servidor"] == trecho["servidor"]:
-                    t["quantidade_passagens"] -= 1
-                    print(f"Trecho atualizado: {t}")
+        if not sucesso:
+            # Desfaz as reservas já feitas, para que a compra seja completa ou não aconteça
+            for outro, itens_reservados in reservados:
+                try:
+                    cancelar(outro, itens_reservados)
+                except requests.exceptions.RequestException as e:
+                    print(f"Erro ao cancelar a reserva no servidor {outro.upper()}: {e}")
+            return jsonify({"status": "error", "message": "Trecho indisponível"}), 409
 
-        # Salva as alterações
-        with open(filename, 'wb') as f:
-            pickle.dump(trechos, f)
+        reservados.append((servidor, itens))
 
-        # Libera os locks após o processamento
-        for lock in acquired_locks:
-            lock.release()
+    return jsonify({"status": "success", "message": "Compra realizada com sucesso"}), 200
 
-        return jsonify({"status": "success", "message": "Compra realizada com sucesso"}), 200
-    except Exception as e:
-        print(f"Erro ao processar compra: {e}")
-        for lock in acquired_locks:
-            if lock.locked():
-                lock.release()
-        return jsonify({"status": "error", "message": "Erro ao realizar a compra"}), 500
+@app.route('/reservar', methods=['POST'])
+def receber_reserva():
+    """Reserva pedida por outro servidor."""
+    if reservar_local(request.get_json()["trechos"]):
+        return jsonify({"status": "success"}), 200
+    return jsonify({"status": "error", "message": "Trecho indisponível"}), 409
+
+@app.route('/cancelar', methods=['POST'])
+def receber_cancelamento():
+    """Cancelamento pedido por outro servidor."""
+    cancelar_local(request.get_json()["trechos"])
+    return jsonify({"status": "success"}), 200
 
 @app.route('/check_trecho_status', methods=['GET'])
 def check_trecho_status():
     data = request.get_json()
     trecho_id = data.get("id")
-    trechos = load_trechos(filename)
+    with trechos_lock:
+        trechos = load_trechos(filename)
 
     for trecho in trechos:
         if trecho["id"] == trecho_id and trecho["quantidade_passagens"] > 0:
