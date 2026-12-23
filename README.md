@@ -1,6 +1,6 @@
 # Venda Distribuída de Passagens Aéreas
 
-Sistema em que três companhias aéreas compartilham seus trechos. Cada companhia tem o próprio servidor, e o cliente pode montar uma rota com trechos de empresas diferentes.
+Sistema em que três companhias aéreas compartilham seus trechos. Cada companhia tem o próprio servidor, e o cliente pode consultar rotas que combinam empresas diferentes.
 
 Projeto da disciplina TEC 502 (MI - Concorrência e Conectividade), da Universidade Estadual de Feira de Santana (UEFS), desenvolvido em 2024 por Davi Jatobá Galdino e Gabriel Sena Barbosa.
 
@@ -8,10 +8,12 @@ Projeto da disciplina TEC 502 (MI - Concorrência e Conectividade), da Universid
 
 - Três servidores independentes, que se comunicam por uma API REST.
 - Busca das 10 menores rotas, reunindo os trechos de todos os servidores.
-- Compra encaminhada ao servidor responsável pelo trecho.
-- Bloqueio por trecho durante a compra, para controlar acessos simultâneos.
+- Compra de rotas de uma mesma companhia, encaminhada ao servidor responsável.
+- Bloqueio por trecho durante a compra.
 - Interface web para buscar e comprar rotas.
-- Teste com 500 tentativas de compra em paralelo.
+- Teste com 500 clientes simulados.
+
+A compra de rotas com mais de uma companhia não é concluída na versão final. O [relatório](docs/relatorio.md) descreve essa e outras limitações.
 
 ## Tecnologias
 
